@@ -73,6 +73,58 @@ const serveFrontend = (request, response, pathname) => {
   return response.end('Not found');
 };
 
+function createWeeklyBooking(response, clashStmt, {roomId, owner, title, date, startTime, endTime, weeks, skipConflicts}) {
+  if (!Number.isInteger(weeks) || weeks < 2 || weeks > 12) {
+    return send(response, 400, {error: 'Số tuần lặp phải là số nguyên từ 2 đến 12'});
+  }
+
+  const candidateDates = generateWeeklyDates(date, weeks);
+  const conflictDates = [];
+  const availableDates = [];
+  for (const candidateDate of candidateDates) {
+    if (clashStmt.get(roomId, candidateDate, endTime, startTime)) {
+      conflictDates.push(candidateDate);
+    } else {
+      availableDates.push(candidateDate);
+    }
+  }
+
+  if (availableDates.length === 0) {
+    return send(response, 409, {error: 'Tất cả các tuần được chọn đều đã có lịch đặt'});
+  }
+
+  if (conflictDates.length > 0 && !skipConflicts) {
+    return send(response, 409, {
+      error: 'Một số tuần đã có lịch đặt',
+      partialConflict: true,
+      conflictDates,
+      availableDates,
+    });
+  }
+
+  const seriesId = randomUUID();
+  const insertStmt = db.prepare(
+    "INSERT INTO bookings (room_id, owner, title, date, start_time, end_time, status, series_id) VALUES (?, ?, ?, ?, ?, ?, 'booked', ?)",
+  );
+  db.exec('BEGIN');
+  try {
+    for (const availableDate of availableDates) {
+      insertStmt.run(roomId, owner, title, availableDate, startTime, endTime, seriesId);
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+
+  return send(response, 201, {
+    ok: true,
+    createdCount: availableDates.length,
+    seriesId,
+    dates: availableDates,
+  });
+}
+
 createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost');
   if (request.method === 'GET' && url.pathname === '/api/health') {
@@ -145,54 +197,8 @@ createServer(async (request, response) => {
       return send(response, 201, {ok: true});
     }
 
-    if (!Number.isInteger(weeks) || weeks < 2 || weeks > 12) {
-      return send(response, 400, {error: 'Số tuần lặp phải là số nguyên từ 2 đến 12'});
-    }
-
-    const candidateDates = generateWeeklyDates(date, weeks);
-    const conflictDates = [];
-    const availableDates = [];
-    for (const candidateDate of candidateDates) {
-      if (clashStmt.get(roomId, candidateDate, endTime, startTime)) {
-        conflictDates.push(candidateDate);
-      } else {
-        availableDates.push(candidateDate);
-      }
-    }
-
-    if (availableDates.length === 0) {
-      return send(response, 409, {error: 'Tất cả các tuần được chọn đều đã có lịch đặt'});
-    }
-
-    if (conflictDates.length > 0 && !skipConflicts) {
-      return send(response, 409, {
-        error: 'Một số tuần đã có lịch đặt',
-        partialConflict: true,
-        conflictDates,
-        availableDates,
-      });
-    }
-
-    const seriesId = randomUUID();
-    const insertStmt = db.prepare(
-      "INSERT INTO bookings (room_id, owner, title, date, start_time, end_time, status, series_id) VALUES (?, ?, ?, ?, ?, ?, 'booked', ?)",
-    );
-    db.exec('BEGIN');
-    try {
-      for (const availableDate of availableDates) {
-        insertStmt.run(roomId, owner, title, availableDate, startTime, endTime, seriesId);
-      }
-      db.exec('COMMIT');
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-
-    return send(response, 201, {
-      ok: true,
-      createdCount: availableDates.length,
-      seriesId,
-      dates: availableDates,
+    return createWeeklyBooking(response, clashStmt, {
+      roomId, owner, title, date, startTime, endTime, weeks, skipConflicts,
     });
   }
 
