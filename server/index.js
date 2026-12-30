@@ -272,8 +272,12 @@ createServer(async (request, response) => {
       return send(response, 409, {error: 'Chỉ đổi được lịch đang ở trạng thái đã đặt'});
     }
 
-    if (!isBookingNotStarted(existing, getCurrentLocalDateTime())) {
+    const current = getCurrentLocalDateTime();
+    if (!isBookingNotStarted(existing, current)) {
       return send(response, 409, {error: 'Không thể đổi giờ lịch đã bắt đầu hoặc đã qua'});
+    }
+    if (!isBookingNotStarted({date: existing.date, startTime}, current)) {
+      return send(response, 409, {error: 'Giờ bắt đầu mới phải ở tương lai'});
     }
 
     const clash = db
