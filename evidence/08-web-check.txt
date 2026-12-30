@@ -1,0 +1,4 @@
+After browser confirmation on refactor commit 0851cc3. DB_PATH=:memory:.
+Single booking: 2027-03-17 09:00-10:00; status=booked.
+Weekly booking: 2027-03-24 09:00-10:00; status=booked.
+Weekly occurrence count: 1.

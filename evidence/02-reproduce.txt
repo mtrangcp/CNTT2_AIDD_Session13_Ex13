@@ -1,0 +1,7 @@
+Base commit e380193. Tests use a throwaway database and a fixed server clock.
+F1 current time: 2030-07-01 10:00 (UTC+7)
+F1 create 14:00-15:00 -> 201 ; move to 09:00-09:30 -> 200
+F1 persisted after move: 09:00 09:30 ; cancel -> 409
+F4 impossible date: 200 [[],[],[]]
+F4 empty date: 200 [false,false,false]
+F2 conflict preview open weeks: 1 ; after blocker cancellation, confirmation created: 2
